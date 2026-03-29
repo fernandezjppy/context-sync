@@ -1,6 +1,6 @@
 ---
 name: context-sync
-description: Persistent memory and context synchronization between Claude conversations, local note vaults, and project trackers. Use when the user mentions syncing context, updating their knowledge base, extracting chat history, generating cross-project reports, or needs to combine information from multiple Claude sessions.
+description: Persistent memory and context synchronization between Claude conversations, local note vaults, and project trackers. Use when the user mentions syncing context, updating their knowledge base, extracting chat history, generating cross-project reports, analyzing work evolution, or needs to combine information from multiple Claude sessions.
 ---
 
 # Context Sync
@@ -33,10 +33,10 @@ The index is the key to smart memory. It lives at `{historiales_dir}/index.md` a
 # Context Sync Index
 Last updated: YYYY-MM-DD
 
-| File | Topic | People | Projects | Systems | Period | Status |
-|------|-------|--------|----------|---------|--------|--------|
-| historial-auth-rewrite.md | JWT migration | Alice, Bob | auth-rewrite | API, Redis | 2026-01 to 2026-03 | active |
-| historial-onboarding-flow.md | User onboarding redesign | Carol | onboarding | Frontend, Analytics | 2026-02 to 2026-02 | closed |
+| File | Topic | People | Projects | Systems | Period | Category | Status |
+|------|-------|--------|----------|---------|--------|----------|--------|
+| historial-auth-rewrite.md | JWT migration | Alice, Bob | auth-rewrite | API, Redis | 2026-01 to 2026-03 | development | active |
+| historial-dba-audit.md | SQL Server performance audit | Esteban | migracion-dba | SQL Server, BD | 2026-02 to 2026-03 | audit | active |
 ```
 
 ### Index rules
@@ -44,6 +44,7 @@ Last updated: YYYY-MM-DD
 - Every /extract and /sync MUST update the index after writing the historial
 - One row per historial file
 - People, Projects, and Systems are comma-separated tags extracted from the historial frontmatter
+- Category classifies the dominant activity: development, audit, strategy, operations, infrastructure, research, planning
 - Status is "active" if the historial has pending items, "closed" if all items are resolved
 - The index is the ONLY file read at session start (not all historiales)
 
@@ -112,7 +113,7 @@ One-time chat history migration. Run once per chat to capture all context.
 2. Check the skip list. If this chat is listed, abort.
 3. Analyze the FULL conversation history (every message)
 4. Write a structured historial file to the vault's historiales directory
-5. Update the index with the new historial entry
+5. Update the index with the new historial entry (including Category)
 6. Update the operational status file if any project state changed
 7. Create or update entries in the project tracker for any pending tasks
 8. Run insight detection (see Proactive Insights below)
@@ -128,6 +129,7 @@ topic: [one line]
 people: [csv list]
 projects: [csv list of project slugs]
 systems: [csv list]
+category: [development/audit/strategy/operations/infrastructure/research/planning]
 status: [active/closed]
 last_updated: [YYYY-MM-DD]
 ---
@@ -162,7 +164,7 @@ Ongoing updates at the end of a productive session.
 1. Read the config file from the vault
 2. Check the skip list. If this chat is listed, abort.
 3. Append a dated entry to the relevant historial file
-4. Update the index row for that historial (period, status, last_updated)
+4. Update the index row for that historial (period, status, category, last_updated)
 5. Update the operational status file if project state changed
 6. Create/update/complete entries in the project tracker
 7. Run insight detection (see Proactive Insights below)
@@ -183,6 +185,138 @@ Cross-source analysis using smart retrieval.
 7. Write the report to the vault
 
 Reports answer: what happened, in what order, what decisions led here, what patterns emerge, and what to do next. Always cite which historial file or tracker entry information came from.
+
+## Mode 4: Evolution
+
+Meta-analysis of how work evolved over time across ALL Claude sessions. This is the only mode that reads every historial, because it needs the complete picture to detect patterns.
+
+### When to use
+
+When the user wants to understand how their work, role, or priorities changed over time. Examples: "How did I go from building products to auditing the team?", "Show me the evolution of my Claude usage", "When did I stop working on n8n?", "What percentage of my time went to auditing vs development?"
+
+### Steps
+
+1. Read the config file
+2. Read the index (use the Category column for initial classification)
+3. Read ALL historiales (evolution requires the full picture)
+4. For each historial, extract:
+   - Date range (from period field)
+   - Dominant category (from category field)
+   - People involved (from people field)
+   - Projects touched (from projects field)
+   - Problems found (count and severity from "Problems detected" section)
+   - Decisions made (from "Key decisions" section)
+5. Sort everything chronologically
+6. Detect phases (see Phase Detection below)
+7. Calculate shift metrics (see Shift Metrics below)
+8. Identify turning points (see Turning Points below)
+9. Generate the evolution report
+10. Write the report to the vault
+
+### Phase Detection
+
+Group consecutive time periods by dominant category. A phase changes when:
+- The dominant category shifts (e.g., from "development" to "audit")
+- A new person or problem appears that significantly alters the trajectory
+- There is a gap of 7+ days with no activity
+
+Name each phase descriptively based on what was happening, not just the category. Example: "Product sprint" not just "development", "DBA investigation" not just "audit".
+
+### Shift Metrics
+
+Calculate quantitative data across the full timeline:
+
+- **Category distribution over time**: % of chats per category, per week or month
+- **People frequency**: Who appears most, and how their frequency changes over time
+- **Project lifecycle**: When each project first appeared, peaked in activity, and went silent
+- **Problem density**: How many problems were detected per period, and their resolution rate
+- **Role drift score**: How much the user's dominant activity changed from the first period to the last (0% = no change, 100% = completely different role)
+
+### Turning Points
+
+Identify specific moments that changed the trajectory:
+
+- First time a new category appears (e.g., first audit chat)
+- Moment when a category overtakes another (e.g., audit > development)
+- Discovery events: when a significant problem was first detected
+- Abandonment events: last mention of a project before it went silent
+- Escalation events: when a person or problem went from occasional mention to dominant topic
+
+### Evolution Report Format
+
+```markdown
+# Evolution Report: [start date] to [end date]
+Generated: [today]
+Based on: [N] historiales covering [M] days
+
+## Phases
+
+### Phase 1: [Name] ([date range])
+- **Duration**: X days, Y chats
+- **Dominant activity**: [category]
+- **Key focus**: [what was happening]
+- **People**: [who was involved]
+- **Trigger**: [what started this phase]
+
+### Phase 2: [Name] ([date range])
+...
+
+## Shift Metrics
+
+### Category Distribution
+| Period | Development | Audit | Strategy | Operations | Other |
+|--------|------------|-------|----------|------------|-------|
+| [week/month] | X% | Y% | Z% | W% | V% |
+
+### People Frequency
+| Person | Total mentions | First seen | Peak period | Trend |
+|--------|--------------|------------|-------------|-------|
+| [name] | N | [date] | [period] | rising/stable/declining |
+
+### Project Lifecycle
+| Project | First mention | Last mention | Total chats | Status |
+|---------|-------------|-------------|-------------|--------|
+| [name] | [date] | [date] | N | active/abandoned/completed |
+
+### Role Drift
+- Starting role: [dominant category in first period]
+- Current role: [dominant category in last period]
+- Drift score: X%
+- Key shift: [one sentence describing the transformation]
+
+## Turning Points
+
+1. **[date]**: [event description] — [impact on trajectory]
+2. **[date]**: [event description] — [impact on trajectory]
+...
+
+## Narrative
+
+[A 3-5 paragraph narrative that tells the story of how the user's work evolved, connecting the phases, turning points, and metrics into a coherent arc. Written in third person or second person, depending on the config language. This is the most valuable section — it's the story that the user couldn't see because it was spread across dozens of conversations.]
+
+## Raw Data
+
+- Total historiales analyzed: N
+- Date range: [start] to [end]
+- Categories found: [list]
+- Unique people: N
+- Unique projects: N
+- Problems detected: N (resolved: X, pending: Y)
+```
+
+### Evolution and the Index
+
+The Category field in the index is critical for evolution. When running /extract or /sync, always classify the chat into one of these categories:
+
+- **development**: Building new features, writing code, creating products
+- **audit**: Reviewing, inspecting, or evaluating existing work or systems
+- **strategy**: Planning, roadmapping, business decisions
+- **operations**: Day-to-day management, processes, coordination
+- **infrastructure**: Servers, deployments, DevOps, system administration
+- **research**: Learning, investigating, exploring new tools or approaches
+- **planning**: Sprint planning, resource allocation, scheduling
+
+If a chat spans multiple categories, pick the dominant one (>50% of the conversation). If truly split, use the one that appeared later in the conversation (it usually represents the real purpose).
 
 ## Proactive Insights
 
