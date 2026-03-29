@@ -18,8 +18,69 @@ If no config exists, run the setup flow:
 3. Fetch each database schema to auto-populate field mappings
 4. Ask the user to confirm team members and project list
 5. Write the config file to the vault
+6. Create the required directory structure (including index.md)
+7. Generate Custom Instructions for auto-load (see Auto-load section below)
 
 See `examples/sample-config.md` for a real-world configuration example.
+
+## The Index
+
+The index is the key to smart memory. It lives at `{historiales_dir}/index.md` and maps every historial to its metadata. Claude reads ONLY the index to decide which historiales are relevant, instead of loading everything.
+
+### Index format
+
+```markdown
+# Context Sync Index
+Last updated: YYYY-MM-DD
+
+| File | Topic | People | Projects | Systems | Period | Status |
+|------|-------|--------|----------|---------|--------|--------|
+| historial-auth-rewrite.md | JWT migration | Alice, Bob | auth-rewrite | API, Redis | 2026-01 to 2026-03 | active |
+| historial-onboarding-flow.md | User onboarding redesign | Carol | onboarding | Frontend, Analytics | 2026-02 to 2026-02 | closed |
+```
+
+### Index rules
+
+- Every /extract and /sync MUST update the index after writing the historial
+- One row per historial file
+- People, Projects, and Systems are comma-separated tags extracted from the historial frontmatter
+- Status is "active" if the historial has pending items, "closed" if all items are resolved
+- The index is the ONLY file read at session start (not all historiales)
+
+## Auto-load
+
+The setup command generates Custom Instructions for Claude Desktop Projects. These instructions make Claude automatically load context at the start of every conversation, without the user having to ask.
+
+### Generated Custom Instructions template
+
+```
+At the start of every conversation in this project:
+1. Read the file {vault_path}/{status_file} to understand current project state
+2. Read the file {vault_path}/{historiales_dir}/index.md to know what context exists
+3. Greet the user with a brief summary: active projects, any blockers, and what was last worked on
+4. Keep the index in memory. When the user mentions a person, project, or system, search the index and read only the matching historiales.
+
+At the end of every productive session:
+1. Append a dated entry to the relevant historial file in {vault_path}/{historiales_dir}/
+2. Update {vault_path}/{status_file} if any project state changed
+3. Update {vault_path}/{historiales_dir}/index.md with any new or modified entries
+4. Create, update, or complete entries in the project tracker
+5. Show a brief sync summary
+```
+
+The setup command fills in the actual paths from the user's config and writes these instructions to a file in the vault that the user can copy into their Claude Desktop Project settings.
+
+## Smart Retrieval
+
+When the user asks about a topic, person, or project, DO NOT read all historiales. Instead:
+
+1. Read the index
+2. Match the query against People, Projects, Systems, and Topic columns
+3. Read ONLY the matching historial files
+4. If no match, broaden the search (partial matches, related terms)
+5. If still no match, tell the user no context was found for that topic
+
+This keeps context windows small and responses fast, even with dozens of historiales.
 
 ## Mode 1: Extract
 
@@ -28,8 +89,10 @@ One-time chat history migration. Run once per chat to capture all context.
 1. Read the config file to get vault path, tracker IDs, and team structure
 2. Analyze the FULL conversation history (every message)
 3. Write a structured historial file to the vault's historiales directory
-4. Update the operational status file if any project state changed
-5. Create or update entries in the project tracker for any pending tasks
+4. Update the index with the new historial entry
+5. Update the operational status file if any project state changed
+6. Create or update entries in the project tracker for any pending tasks
+7. Run insight detection (see Proactive Insights below)
 
 The historial file structure:
 
@@ -40,7 +103,9 @@ project: [Claude project name or none]
 period: [first msg date] to [last msg date]
 topic: [one line]
 people: [csv list]
+projects: [csv list of project slugs]
 systems: [csv list]
+status: [active/closed]
 last_updated: [YYYY-MM-DD]
 ---
 
@@ -69,22 +134,52 @@ Be exhaustive. The whole point is capturing context that would otherwise be lost
 
 ## Mode 2: Sync
 
-Ongoing automatic updates. Generate custom instructions for Claude Desktop Projects that tell Claude to write directly to the vault and tracker via MCP at the end of each productive session.
+Ongoing updates at the end of a productive session.
 
-The generated instructions should cover:
-1. Append a dated entry to the historial file
-2. Update the operational status file if project state changed
-3. Create/update/complete entries in the project tracker
+1. Read the config file from the vault
+2. Append a dated entry to the relevant historial file
+3. Update the index row for that historial (period, status, last_updated)
+4. Update the operational status file if project state changed
+5. Create/update/complete entries in the project tracker
+6. Run insight detection (see Proactive Insights below)
+7. Show a sync summary
 
-Key rules for sync: execute without confirmation, only sync real progress, be specific in descriptions, show a summary when done.
+Key rules for sync: execute without confirmation, only sync real progress, be specific in descriptions.
 
 ## Mode 3: Report
 
-Cross-source analysis. Read all historial files, the status file, and query the project tracker to generate narrative reports.
+Cross-source analysis using smart retrieval.
 
-Reports answer: what happened, in what order, what decisions led here, what patterns emerge, and what to do next.
+1. Read the config file
+2. Read the index
+3. If the user specified a topic, person, or project: read only matching historiales
+4. If general report: read the status file + the 5 most recently updated historiales
+5. Query the project tracker for current state
+6. Cross-reference all sources into a coherent narrative report
+7. Write the report to the vault
 
-Always cite which historial file or tracker entry information came from.
+Reports answer: what happened, in what order, what decisions led here, what patterns emerge, and what to do next. Always cite which historial file or tracker entry information came from.
+
+## Proactive Insights
+
+After every /extract and /sync, scan for patterns and surface them in the summary. Check for:
+
+- **Stale projects**: Any project in the index with no updates in 14+ days that has status "active"
+- **Recurring blockers**: Same person or system mentioned as a blocker in 3+ historiales
+- **Unresolved threads**: Topics discussed in multiple chats without resolution (pending items that appear across historiales)
+- **Silent dependencies**: Projects that mention the same systems or people but have never been cross-referenced
+- **Deadline risks**: Pending items with high priority that have been open for 7+ days
+
+Format insights as warnings at the end of the sync/extract summary:
+
+```
+## Insights
+- [warning] Project "auth-rewrite" has no updates in 18 days but has 3 pending items
+- [pattern] Ariel appears as a blocker in 4 different historiales (infra, deploy, monitoring, API)
+- [risk] High-priority item "migrate database" has been pending for 12 days with no progress
+```
+
+Only surface insights that are actionable. Do not repeat insights that were already surfaced in the last sync.
 
 ## Environment notes
 

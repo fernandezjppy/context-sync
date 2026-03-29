@@ -1,6 +1,6 @@
 {
   "name": "context-sync",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Persistent memory across Claude sessions. Syncs context from conversations to Obsidian vaults and Notion workspaces.",
   "author": {
     "name": "Juan Pablo Fernandez"
