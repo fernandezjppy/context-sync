@@ -18,7 +18,7 @@ If no config exists, run the setup flow:
 3. Fetch each database schema to auto-populate field mappings
 4. Ask the user to confirm team members and project list
 5. Write the config file to the vault
-6. Create the required directory structure (including index.md)
+6. Create the required directory structure (including index.md and skip-list.md)
 7. Generate Custom Instructions for auto-load (see Auto-load section below)
 
 See `examples/sample-config.md` for a real-world configuration example.
@@ -47,6 +47,26 @@ Last updated: YYYY-MM-DD
 - Status is "active" if the historial has pending items, "closed" if all items are resolved
 - The index is the ONLY file read at session start (not all historiales)
 
+## Skip List
+
+Not every conversation should be synced. Personal chats, testing sessions, random questions, off-topic threads. The skip list lives at `{historiales_dir}/skip-list.md`.
+
+### Skip list rules
+
+- /extract and /sync MUST check the skip list BEFORE writing anything
+- If the current chat matches an entry in the skip list, abort with: "This chat is on the skip list. Use /unskip to remove it."
+- The /skip command adds the current chat. Users can provide a reason ("personal", "testing", "not work related"). Default reason: "excluded by user"
+- The auto-load Custom Instructions should also mention: "If the user says this chat is personal or off-topic, suggest running /skip"
+
+### Skip list format
+
+```markdown
+# Context Sync - Skip List
+Chats listed here are excluded from /extract and /sync.
+
+- [chat name] -- [reason] -- [date added]
+```
+
 ## Auto-load
 
 The setup command generates Custom Instructions for Claude Desktop Projects. These instructions make Claude automatically load context at the start of every conversation, without the user having to ask.
@@ -59,13 +79,15 @@ At the start of every conversation in this project:
 2. Read the file {vault_path}/{historiales_dir}/index.md to know what context exists
 3. Greet the user with a brief summary: active projects, any blockers, and what was last worked on
 4. Keep the index in memory. When the user mentions a person, project, or system, search the index and read only the matching historiales.
+5. If the user says this conversation is personal or off-topic, suggest running /skip.
 
 At the end of every productive session:
-1. Append a dated entry to the relevant historial file in {vault_path}/{historiales_dir}/
-2. Update {vault_path}/{status_file} if any project state changed
-3. Update {vault_path}/{historiales_dir}/index.md with any new or modified entries
-4. Create, update, or complete entries in the project tracker
-5. Show a brief sync summary
+1. Check the skip list. If this chat is listed, do not sync.
+2. Append a dated entry to the relevant historial file in {vault_path}/{historiales_dir}/
+3. Update {vault_path}/{status_file} if any project state changed
+4. Update {vault_path}/{historiales_dir}/index.md with any new or modified entries
+5. Create, update, or complete entries in the project tracker
+6. Show a brief sync summary
 ```
 
 The setup command fills in the actual paths from the user's config and writes these instructions to a file in the vault that the user can copy into their Claude Desktop Project settings.
@@ -87,12 +109,13 @@ This keeps context windows small and responses fast, even with dozens of histori
 One-time chat history migration. Run once per chat to capture all context.
 
 1. Read the config file to get vault path, tracker IDs, and team structure
-2. Analyze the FULL conversation history (every message)
-3. Write a structured historial file to the vault's historiales directory
-4. Update the index with the new historial entry
-5. Update the operational status file if any project state changed
-6. Create or update entries in the project tracker for any pending tasks
-7. Run insight detection (see Proactive Insights below)
+2. Check the skip list. If this chat is listed, abort.
+3. Analyze the FULL conversation history (every message)
+4. Write a structured historial file to the vault's historiales directory
+5. Update the index with the new historial entry
+6. Update the operational status file if any project state changed
+7. Create or update entries in the project tracker for any pending tasks
+8. Run insight detection (see Proactive Insights below)
 
 The historial file structure:
 
@@ -137,12 +160,13 @@ Be exhaustive. The whole point is capturing context that would otherwise be lost
 Ongoing updates at the end of a productive session.
 
 1. Read the config file from the vault
-2. Append a dated entry to the relevant historial file
-3. Update the index row for that historial (period, status, last_updated)
-4. Update the operational status file if project state changed
-5. Create/update/complete entries in the project tracker
-6. Run insight detection (see Proactive Insights below)
-7. Show a sync summary
+2. Check the skip list. If this chat is listed, abort.
+3. Append a dated entry to the relevant historial file
+4. Update the index row for that historial (period, status, last_updated)
+5. Update the operational status file if project state changed
+6. Create/update/complete entries in the project tracker
+7. Run insight detection (see Proactive Insights below)
+8. Show a sync summary
 
 Key rules for sync: execute without confirmation, only sync real progress, be specific in descriptions.
 
