@@ -34,3 +34,4 @@ Download `context-sync.plugin` from Releases and open it in Claude Desktop or Co
 ## License
 
 MIT
+# context-sync
